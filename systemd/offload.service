@@ -1,0 +1,17 @@
+\
+[Unit]
+Description=Offload Pi (SMB offload web app)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=__APP_DIR__
+Environment=OFFLOAD_CONFIG=/etc/offload/config.yaml
+Environment=OFFLOAD_DB=/var/lib/offload/offload.db
+ExecStart=__APP_DIR__/.venv/bin/python -m offload_app.run
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

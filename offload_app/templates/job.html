@@ -1,0 +1,145 @@
+\
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-12 col-xl-8">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start">
+          <div>
+            <h5 class="card-title mb-1">Job</h5>
+            <div class="text-secondary small mono">{{ job.id }}</div>
+          </div>
+          <div>
+            <a class="btn btn-sm btn-outline-secondary" href="/history">Vissza</a>
+          </div>
+        </div>
+
+        <hr>
+
+        <div class="row g-2 small">
+          <div class="col-12 col-md-6"><b>Típus:</b> {{ job.job_type }}</div>
+          <div class="col-12 col-md-6"><b>Státusz:</b> {{ job.status }}</div>
+          <div class="col-12 col-md-6"><b>Indult:</b> {{ job.started_at|dt if job.started_at else "—" }}</div>
+          <div class="col-12 col-md-6"><b>Vége:</b> {{ job.finished_at|dt if job.finished_at else "—" }}</div>
+          <div class="col-12"><b>Üzenet:</b> {{ job.message }}</div>
+        </div>
+
+        <div class="mt-3">
+          <div class="progress progress-big">
+            {% set pct = (100*job.bytes_done/job.bytes_total)|int if job.bytes_total and job.bytes_total>0 else 0 %}
+            <div class="progress-bar" role="progressbar" style="width: {{ pct }}%">{{ pct }}%</div>
+          </div>
+          <div class="d-flex justify-content-between small mt-2">
+            <div>{{ job.bytes_done|bytes }} / {{ job.bytes_total|bytes }}</div>
+            <div><span class="text-secondary">Átlag:</span> {{ job.avg_speed_bps|speed }}</div>
+            <div>
+              {% if job.avg_speed_bps and job.avg_speed_bps>0 and job.bytes_total and job.bytes_total>0 %}
+                {% set rem = job.bytes_total - job.bytes_done %}
+                {% set eta = rem / job.avg_speed_bps %}
+                <span class="text-secondary">ETA:</span> {{ eta|duration }}
+              {% else %}
+                <span class="text-secondary">ETA:</span> —
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        {% if job.status in ['running','queued'] and job.job_type=='copy' %}
+        <div class="mt-3">
+          <button class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#cancelModal">Megszakítás</button>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if job.job_type=='speedtest' and speedtest %}
+    <div class="card shadow-sm mt-3">
+      <div class="card-body">
+        <h5 class="card-title mb-2">Speedtest eredmény</h5>
+        <pre class="small bg-light p-2 rounded">{{ speedtest|tojson(indent=2) }}</pre>
+      </div>
+    </div>
+    {% endif %}
+
+  </div>
+
+  <div class="col-12 col-xl-4">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h5 class="card-title mb-2">Forrás / Cél</h5>
+        <div class="small">
+          <div><b>Forrás:</b> <span class="mono">{{ job.src_root }}</span></div>
+          <div><b>Cél:</b> <span class="mono">{{ job.dest_share }}/{{ job.dest_subdir }}</span></div>
+          <div><b>Host:</b> <span class="mono">{{ job.dest_host }}</span></div>
+          <div><b>Mód:</b> <span class="mono">{{ job.selection_mode }}</span></div>
+          {% if job.selection_mode=='filter' %}
+            <div><b>Szűrés:</b> <span class="mono">{{ job.selection_filter }}</span></div>
+            <div><b>Keresés:</b> <span class="mono">{{ job.selection_query }}</span></div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    {% if files %}
+    <div class="card shadow-sm mt-3">
+      <div class="card-body">
+        <h5 class="card-title mb-2">Fájlok ({{ files|length }} / max 2000)</h5>
+        <div class="table-responsive" style="max-height: 520px;">
+          <table class="table table-sm table-hover">
+            <thead class="table-light">
+              <tr>
+                <th>Útvonal</th>
+                <th class="text-end">Méret</th>
+                <th>Státusz</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for f in files %}
+              <tr>
+                <td class="small truncate" style="max-width:240px" title="{{ f.rel_path }}"><span class="mono">{{ f.rel_path }}</span></td>
+                <td class="text-end small">{{ f.size|bytes }}</td>
+                <td class="small">
+                  {% if f.status=='done' %}
+                    <span class="badge bg-success">done</span>
+                  {% elif f.status=='skipped' %}
+                    <span class="badge bg-secondary">skipped</span>
+                  {% elif f.status=='failed' %}
+                    <span class="badge bg-danger" title="{{ f.error }}">failed</span>
+                  {% else %}
+                    <span class="badge bg-light text-dark">{{ f.status }}</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Cancel confirm modal -->
+<div class="modal fade" id="cancelModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Biztosan megszakítod?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezár"></button>
+      </div>
+      <div class="modal-body">
+        A másolás megszakítása után a részben másolt fájlok “.partial” néven megmaradhatnak a célon.
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Mégsem</button>
+        <form method="post" action="/job/{{ job.id }}/cancel">
+          <button type="submit" class="btn btn-danger">Megszakítás</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

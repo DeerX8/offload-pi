@@ -1,0 +1,66 @@
+\
+{% extends "base.html" %}
+{% block content %}
+<div class="card shadow-sm">
+  <div class="card-body">
+    <div class="d-flex justify-content-between align-items-center">
+      <h5 class="card-title mb-0">History</h5>
+      <div class="text-secondary small">Legutóbbi {{ jobs|length }} folyamat</div>
+    </div>
+
+    <div class="table-responsive mt-3">
+      <table class="table table-sm table-hover">
+        <thead class="table-light">
+          <tr>
+            <th>Dátum</th>
+            <th>Típus</th>
+            <th>Státusz</th>
+            <th>Forrás</th>
+            <th>Cél</th>
+            <th class="text-end">Progress</th>
+            <th class="text-end">Átlag</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for j in jobs %}
+          <tr>
+            <td class="small">{{ j.created_at|dt }}</td>
+            <td><span class="badge bg-secondary">{{ j.job_type }}</span></td>
+            <td>
+              {% if j.status=='finished' %}
+                <span class="badge bg-success">{{ j.status }}</span>
+              {% elif j.status=='failed' %}
+                <span class="badge bg-danger">{{ j.status }}</span>
+              {% elif j.status=='cancelled' %}
+                <span class="badge bg-warning text-dark">{{ j.status }}</span>
+              {% elif j.status=='running' %}
+                <span class="badge bg-primary">{{ j.status }}</span>
+              {% else %}
+                <span class="badge bg-secondary">{{ j.status }}</span>
+              {% endif %}
+            </td>
+            <td class="small truncate" style="max-width:220px" title="{{ j.src_root }}">{{ j.src_root }}</td>
+            <td class="small truncate" style="max-width:220px" title="{{ j.dest_share }}/{{ j.dest_subdir }}">{{ j.dest_share }}/{{ j.dest_subdir }}</td>
+            <td class="text-end small">
+              {% if j.bytes_total and j.bytes_total>0 %}
+                {{ (100*j.bytes_done/j.bytes_total)|int }}%
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td class="text-end small">{{ j.avg_speed_bps|speed }}</td>
+            <td class="text-end">
+              <a class="btn btn-sm btn-outline-secondary" href="/job/{{ j.id }}">Részletek</a>
+            </td>
+          </tr>
+          {% endfor %}
+          {% if not jobs %}
+          <tr><td colspan="8" class="text-secondary">Nincs még folyamat.</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,269 @@
+\
+{% extends "base.html" %}
+{% block content %}
+
+<div class="row g-3">
+  <div class="col-12 col-xl-4">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h5 class="card-title mb-3">Forrás (SSD)</h5>
+
+        <label class="form-label">Meghajtó</label>
+        <select id="srcRoot" class="form-select">
+          {% for d in drives %}
+            <option value="{{ d.mountpoint }}" {% if d.mountpoint==selected_root %}selected{% endif %}>
+              {{ d.label or d.mountpoint }} · {{ d.size }} · {{ d.mountpoint }}
+            </option>
+          {% endfor %}
+          {% if not drives %}
+            <option value="">(Nincs csatlakoztatott meghajtó)</option>
+          {% endif %}
+        </select>
+
+        <div class="mt-3 p-2 rounded bg-light">
+          <div class="d-flex align-items-center justify-content-between">
+            <div class="small">
+              <div><b>Index:</b> {{ index_count }} fájl</div>
+              <div class="text-secondary">Ha változott a tartalom, futtasd újra az indexelést.</div>
+            </div>
+            <div>
+              <button class="btn btn-outline-primary btn-sm" id="scanBtn" {% if not selected_root %}disabled{% endif %}>Scan</button>
+            </div>
+          </div>
+          <div class="small text-secondary mt-2" id="scanMsg">{{ scan_hint }}</div>
+          <input type="hidden" id="scanJobId" value="{{ scan_job_id }}">
+        </div>
+
+        <hr>
+
+        <h6 class="mb-2">Cél (SMB megosztás)</h6>
+        <div class="mb-2">
+          <label class="form-label">Megosztás</label>
+          <div class="form-control bg-light">{{ smb_summary }}</div>
+          <div class="form-text">Beállítás: <a href="/settings">Beállítások</a></div>
+        </div>
+
+        <div class="mb-2">
+          <label class="form-label">Cél mappa a megosztáson belül</label>
+          <div class="input-group">
+            <input id="destSubdir" class="form-control" value="{{ dest_default }}" placeholder="pl. offload/2026-02-15">
+            <button class="btn btn-outline-secondary" type="button" id="browseDestBtn" data-bs-toggle="modal" data-bs-target="#destModal">Tallózás</button>
+          </div>
+          <div class="form-text">A “Tallózás” a megosztás első szintű mappáit listázza (SMB mount szükséges).</div>
+        </div>
+
+        <div class="mt-3">
+          <h6>Másolási idő kalkulátor</h6>
+          <div class="row g-2 align-items-end">
+            <div class="col-6">
+              <label class="form-label">Feltöltés (Mbps)</label>
+              <input id="uploadMbps" class="form-control" type="number" step="0.1" value="{{ last_upload_mbps }}">
+            </div>
+            <div class="col-6">
+              <label class="form-label">Becsült idő</label>
+              <div class="form-control bg-light" id="etaText">—</div>
+            </div>
+          </div>
+          <div class="form-text">
+            A kalkulátor becslés. SMB + Tailscale + NAS terhelés miatt eltérhet.
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    {% if active_copy_job %}
+    <div class="card shadow-sm mt-3" id="activeJobCard">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h5 class="card-title mb-0">Futó másolás</h5>
+          <a class="btn btn-sm btn-outline-secondary" href="/job/{{ active_copy_job.id }}">Részletek</a>
+        </div>
+        <input type="hidden" id="activeJobId" value="{{ active_copy_job.id }}">
+
+        <div class="progress progress-big mb-2">
+          <div class="progress-bar" id="activeProgressBar" role="progressbar" style="width: 0%">0%</div>
+        </div>
+        <div class="d-flex justify-content-between small">
+          <div id="activeProgressText">—</div>
+          <div><span class="text-secondary">Átlag:</span> <span id="activeSpeed">—</span></div>
+          <div><span class="text-secondary">ETA:</span> <span id="activeEta">—</span></div>
+        </div>
+        <div class="small text-secondary mt-2 truncate" id="activeMsg">{{ active_copy_job.message }}</div>
+
+        <div class="mt-3">
+          <button class="btn btn-danger w-100" id="cancelBtn" data-bs-toggle="modal" data-bs-target="#cancelModal">Megszakítás</button>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card shadow-sm mt-3">
+      <div class="card-body">
+        <h5 class="card-title mb-2">Hálózat</h5>
+        <div class="small">
+          <div><b>LAN IP:</b> {{ local_ips|join(", ") or "—" }}</div>
+          <div><b>Tailscale IP:</b> {{ tailscale_ip or "—" }}</div>
+          <div class="text-secondary">Ha a NAS Tailscale-en van, a Settings-ben válaszd a Tailscale host módot.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="col-12 col-xl-8">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <div class="d-flex flex-wrap gap-2 align-items-end justify-content-between">
+          <div>
+            <h5 class="card-title mb-1">Fájlok</h5>
+            <div class="text-secondary small">Index alapján listázva. Szűrés + keresés támogatott.</div>
+          </div>
+          <div class="d-flex gap-2">
+            <div>
+              <label class="form-label mb-1 small">Típus</label>
+              <select id="fileType" class="form-select form-select-sm">
+                <option value="all">Mind</option>
+                <option value="video">Videó</option>
+                <option value="image">Kép</option>
+                <option value="audio">Hang</option>
+                <option value="other">Egyéb</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label mb-1 small">Oldalméret</label>
+              <select id="pageSize" class="form-select form-select-sm">
+                <option value="100">100</option>
+                <option value="200" selected>200</option>
+                <option value="500">500</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-2 mt-2">
+          <div class="col-12 col-lg-6">
+            <input id="fileSearch" class="form-control" placeholder="Keresés (útvonal részlet)…">
+          </div>
+          <div class="col-12 col-lg-6 d-flex gap-2 align-items-center">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="copyAllToggle">
+              <label class="form-check-label" for="copyAllToggle">
+                Mindet másolja a szűrés szerint (Select all)
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mt-2">
+          <div class="small text-secondary" id="totalInfo">{{ total_hint }}</div>
+          <div class="d-flex gap-2 align-items-center">
+            <button class="btn btn-outline-secondary btn-sm" id="prevPage">◀</button>
+            <span class="small text-secondary" id="pageInfo">—</span>
+            <button class="btn btn-outline-secondary btn-sm" id="nextPage">▶</button>
+          </div>
+        </div>
+
+        <div class="table-responsive mt-2">
+          <table class="table table-sm table-hover file-table">
+            <thead class="table-light">
+              <tr>
+                <th style="width:40px;">
+                  <input class="form-check-input" type="checkbox" id="selectAllPage" title="Összes kijelölése ezen az oldalon">
+                </th>
+                <th>Útvonal</th>
+                <th class="text-end">Méret</th>
+                <th>Típus</th>
+              </tr>
+            </thead>
+            <tbody id="fileTbody">
+              <tr><td colspan="4" class="text-secondary">Betöltés…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="small">
+            <span class="text-secondary">Kijelölve:</span> <b id="selectedCount">0</b> fájl · <b id="selectedSize">0 B</b>
+            <button class="btn btn-link btn-sm" id="clearSelection">Törlés</button>
+          </div>
+
+          <div class="d-flex gap-2">
+            <button class="btn btn-primary" id="startCopyBtn" data-bs-toggle="modal" data-bs-target="#startModal" {% if not selected_root %}disabled{% endif %}>
+              Másolás indítása
+            </button>
+          </div>
+        </div>
+
+        <div class="form-text mt-2">
+          Tipp: ha “Select all” módot használsz, akkor a kijelölés helyett a szűrés alapján fog mindent másolni.
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Start confirm modal -->
+<div class="modal fade" id="startModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Biztosan elindítod a másolást?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezár"></button>
+      </div>
+      <div class="modal-body">
+        A másolás a háttérben fog futni. A böngészőt nyugodtan bezárhatod.
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Mégsem</button>
+        <button type="button" class="btn btn-primary" id="confirmStartBtn">Indítás</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Cancel confirm modal -->
+<div class="modal fade" id="cancelModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Biztosan megszakítod?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezár"></button>
+      </div>
+      <div class="modal-body">
+        A folyamat megszakítása után a részben másolt fájlok “.partial” néven megmaradhatnak a célon.
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Mégsem</button>
+        <button type="button" class="btn btn-danger" id="confirmCancelBtn" data-bs-dismiss="modal">Megszakítás</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+<!-- Destination browse modal -->
+<div class="modal fade" id="destModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Cél mappák (SMB share)</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezár"></button>
+      </div>
+      <div class="modal-body">
+        <div class="small text-secondary mb-2">Válassz mappát (a share gyökeréből):</div>
+        <div id="destList" class="list-group small">
+          <div class="text-secondary">Betöltés…</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" type="button" id="destRefreshBtn">Frissítés</button>
+        <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Bezár</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

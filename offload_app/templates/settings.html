@@ -1,0 +1,127 @@
+\
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-12 col-xl-8">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h5 class="card-title mb-3">SMB / NAS beállítások</h5>
+
+        <form method="post" action="/settings">
+          <div class="row g-2">
+            <div class="col-12 col-md-6">
+              <label class="form-label">NAS LAN IP / host</label>
+              <input class="form-control" name="lan_host" value="{{ cfg.storage.smb.lan_host }}">
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label">NAS Tailscale IP / host</label>
+              <input class="form-control" name="tailscale_host" value="{{ cfg.storage.smb.tailscale_host }}">
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label">Host mód</label>
+              <select class="form-select" name="host_mode">
+                <option value="tailscale" {% if cfg.storage.smb.host_mode=='tailscale' %}selected{% endif %}>Tailscale</option>
+                <option value="lan" {% if cfg.storage.smb.host_mode=='lan' %}selected{% endif %}>LAN</option>
+                <option value="auto" {% if cfg.storage.smb.host_mode=='auto' %}selected{% endif %}>Auto (445 port alapján)</option>
+              </select>
+              <div class="form-text">Auto módban először a Tailscale hostot próbálja, ha a 445 nyitva van.</div>
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label">SMB verzió</label>
+              <input class="form-control" name="smb_version" value="{{ cfg.storage.smb.smb_version }}">
+              <div class="form-text">Általában 3.0 vagy 3.1.1</div>
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label class="form-label">Share neve</label>
+              <input class="form-control" name="share" value="{{ cfg.storage.smb.share }}" placeholder="pl. Media">
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label class="form-label">Domain (opcionális)</label>
+              <input class="form-control" name="domain" value="{{ cfg.storage.smb.domain }}">
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label class="form-label">Felhasználó</label>
+              <input class="form-control" name="username" value="{{ cfg.storage.smb.username }}">
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label class="form-label">Jelszó</label>
+              <input class="form-control" name="password" type="password" placeholder="(üres = nem változik)">
+              <div class="form-text">Üresen hagyva nem változik. A jelszó a configban tárolódik; a credentials fájl 0600 jogosultságú.</div>
+            </div>
+
+            <div class="col-12">
+              <label class="form-label">Alapértelmezett cél mappa (share-en belül)</label>
+              <input class="form-control" name="destination_default_subdir" value="{{ cfg.storage.destination_default_subdir }}">
+            </div>
+          </div>
+
+          <hr>
+
+          <h5 class="card-title mb-3">Discord értesítések</h5>
+          <div class="row g-2">
+            <div class="col-12 col-md-4">
+              <div class="form-check mt-4">
+                <input class="form-check-input" type="checkbox" name="discord_enabled" id="discord_enabled" {% if cfg.notifications.discord.enabled %}checked{% endif %}>
+                <label class="form-check-label" for="discord_enabled">Engedélyezve</label>
+              </div>
+            </div>
+            <div class="col-12 col-md-8">
+              <label class="form-label">Webhook URL</label>
+              <input class="form-control" name="discord_webhook_url" value="{{ cfg.notifications.discord.webhook_url }}" placeholder="https://discord.com/api/webhooks/...">
+              <div class="form-text">Értesítések: 25/50/75/100% + indítás + befejezés.</div>
+            </div>
+          </div>
+
+          <hr>
+
+          <h5 class="card-title mb-3">Web UI védelem (Basic Auth)</h5>
+          <div class="row g-2">
+            <div class="col-12 col-md-4">
+              <div class="form-check mt-4">
+                <input class="form-check-input" type="checkbox" name="auth_enabled" id="auth_enabled" {% if cfg.app.auth.enabled %}checked{% endif %}>
+                <label class="form-check-label" for="auth_enabled">Bekapcsolva</label>
+              </div>
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">Felhasználónév</label>
+              <input class="form-control" name="auth_username" value="{{ cfg.app.auth.username }}">
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">Új jelszó</label>
+              <input class="form-control" name="auth_password" type="password" placeholder="(üres = nem változik)">
+            </div>
+          </div>
+
+          <div class="mt-4 d-flex gap-2">
+            <button class="btn btn-primary" type="submit">Mentés</button>
+            <button class="btn btn-outline-secondary" type="button" id="testSmbBtn">SMB teszt + mount</button>
+            <div class="small text-secondary align-self-center" id="testSmbOut"></div>
+          </div>
+
+          <div class="form-text mt-3">
+            Mentés után a futó másolás nem változik; a következő feladat már az új beállításokat használja.
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-xl-4">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h5 class="card-title mb-2">Tippek</h5>
+        <ul class="small mb-0">
+          <li><b>offload.local</b> névhez Avahi kell + hostname “offload”.</li>
+          <li>SMB megosztáshoz a NAS-on engedélyezd az SMB-t, és ellenőrizd a jogosultságokat.</li>
+          <li>Tailscale esetén a NAS Tailscale IP-jét add meg, és Host mód: <b>Tailscale</b>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

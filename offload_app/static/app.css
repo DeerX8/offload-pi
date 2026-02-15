@@ -1,0 +1,19 @@
+\
+:root {
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+.mono { font-family: var(--mono); }
+
+.truncate {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-table td, .file-table th { vertical-align: middle; }
+
+.progress-big { height: 18px; }
+
+.badge-type { text-transform: uppercase; letter-spacing: .04em; }
